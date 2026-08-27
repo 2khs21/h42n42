@@ -7,6 +7,11 @@ open Eliom_content
 open Html.D (* HTML을 OCaml 값으로 만드는 TyXML. D = DOM(고유 id). F는 일회용 *)
 ]
 
+[%%client
+(* 모든 Creet 의 좌표·병 여부를 한 리스트에. spawn 이 각자 자기 ref 를 넣음 *)
+let flock = ref []
+]
+
 (* Eliom 앱 등록. 이 모듈로 페이지를 붙이면 클라이언트 JS도 같이 실림. *)
 module H42n42_app =
   Eliom_registration.App (
@@ -72,8 +77,18 @@ let () =
               let dragging = ref false in
               (* false = 건강, true = 병. 강(y <= 0)에 닿으면 true *)
               let sick = ref false in
+              (* flock 에 이 마리의 상자를 넣음. 다른 마리가 거리 계산에 씀 *)
+              flock := (x, y, sick, dragging) :: !flock;
               (* To_dom.of_div : 이 값이 div 일 때 HTMLElement. of_element 는 parentElement 가 없음 *)
               let creet_dom = Html.To_dom.of_div ~%creet in
+              let contaminate () =
+                if not !sick then begin
+                  sick := true;
+                  vx := !vx *. 0.85;
+                  vy := !vy *. 0.85;
+                  Html.Manip.Class.add ~%creet "sick"
+                end
+              in
               (* 난수 시드. 없으면 새로고침마다 같은 수열 *)
               Random.self_init ();
               Lwt.async (fun () ->
@@ -112,12 +127,21 @@ let () =
                     y := ny;
                     (* 드래그 중이면 오염 안 됨. 이미 병이면 한 번만.
                        y <= 0 : 경기장 윗변 = 강과 맞닿음 *)
-                    if (not !sick) && !y <= 0. then begin
-                      sick := true;
-                      vx := !vx *. 0.85;
-                      vy := !vy *. 0.85;
-                      Html.Manip.Class.add ~%creet "sick"
-                    end;
+                    if (not !sick) && !y <= 0. then contaminate ();
+                    (* 건강이고, 안 잡힌 상태일 때만 전염을 받음.
+                       중심 거리 <= 20+20. 겹쳐 있는 동안 매 프레임 2%.
+                       Random.float 1. < 0.02 = 2%.
+                       List.iter : 리스트 각 원소에 함수. != 는 물리 비교(같은 ref 인가). *)
+                    if (not !sick) && (not !dragging) then
+                      List.iter
+                        (fun (ox, oy, osick, _) ->
+                           if ox != x && !osick then
+                             let dx = (!x +. 20.) -. (!ox +. 20.) in
+                             let dy = (!y +. 20.) -. (!oy +. 20.) in
+                             if dx *. dx +. dy *. dy <= 40. *. 40.
+                                && Random.float 1. < 0.02
+                             then contaminate ())
+                        !flock;
                     Html.Manip.SetCss.left ~%creet
                       (string_of_int (int_of_float !x) ^ "px");
                     Html.Manip.SetCss.top ~%creet
