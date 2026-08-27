@@ -1,3 +1,24 @@
 * {
-    font-family: sans-serif;
+	font-family: sans-serif;
+}
+
+.board {
+	width: 800px;
+	height: 600px;
+	border: 1px solid #333;
+}
+
+.river {
+	height: 80px;
+	background: #4a90d9;
+}
+
+.arena {
+	height: 440px;
+	background: #e8e8e8;
+}
+
+.hospital {
+	height: 80px;
+	background: #7dcea0;
 }

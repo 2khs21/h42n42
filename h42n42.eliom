@@ -53,6 +53,11 @@ let () =
               p [txt "Keep Creets away from the toxic river."];
               p [txt "Drag sick Creets to the hospital to heal them."];
               p [counter];
+              div ~a:[a_class ["board"]] [
+                div ~a:[a_class ["river"]] [txt "river"];
+                div ~a:[a_class ["arena"]] [];
+                div ~a:[a_class ["hospital"]] [txt "hospital"];
+              ];
             ])))
 
 (* 브라우에서만 실행. js_of_eliom이 JS로 컴파일하고, 출력은 서버가 아니라 콘솔로 감 *)
