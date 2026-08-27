@@ -62,13 +62,26 @@ let () =
          let _ =
            [%client
              (Lwt.async (fun () ->
+                (* 난수 시드. 없으면 새로고침마다 같은 수열 *)
+                Random.self_init ();
                 (* rec: 함수가 자기 자신을 다시 부를 수 있음. 없으면 loop 이름이 안 보임.
                    인자가 곧 상태. OCaml은 x := x+1 대신 다음 호출에 새 값을 넘김.
                    380. 처럼 점 = float. +. -. 는 float 전용 연산. *)
-                let rec loop x y vx vy =
+                let rec loop x y vx vy steps =
                   (* sleep 은 Lwt.t (나중에 끝나는 약속). Unix.sleep 처럼 탭을 안 멈춤.
                      let%lwt () = 약속이 끝날 때까지 이 함수만 양보. lwt_ppx 가 bind 로 바꿈. *)
                   let%lwt () = Js_of_ocaml_lwt.Lwt_js.sleep 0.05 in
+                  (* steps 가 0 이면 방향만 새로. 속도 크기는 2. 로 유지.
+                     Random.float a = 0. 이상 a 미만. Random.int n = 0 이상 n-1 이하.
+                     2. *. 3.14159 ≈ 한 바퀴(라디안). cos/sin = 그 각도의 x/y.
+                     80 + Random.int 40 → 80~119프레임 × 0.05초 ≈ 4~6초에 한 번. *)
+                  let steps, vx, vy =
+                    if steps <= 0 then
+                      let angle = Random.float (2. *. 3.14159) in
+                      (80 + Random.int 40, 2. *. cos angle, 2. *. sin angle)
+                    else
+                      (steps - 1, vx, vy)
+                  in
                   let x = x +. vx in
                   let y = y +. vy in
                   (* let vx, x = 튜플 두 값을 한 번에 묶음.
@@ -88,10 +101,11 @@ let () =
                     (string_of_int (int_of_float x) ^ "px");
                   Html.Manip.SetCss.top ~%creet
                     (string_of_int (int_of_float y) ^ "px");
-                  loop x y vx vy
+                  loop x y vx vy steps
                 in
-                (* ~%x : 서버의 spawn 인자를 클라이언트로. 마리마다 Lwt.async 가 따로 돔 *)
-                loop ~%x ~%y ~%vx ~%vy)
+                (* ~%x : 서버의 spawn 인자를 클라이언트로. 마리마다 Lwt.async 가 따로 돔.
+                   80 = 첫 방향 전환까지 대기 프레임 *)
+                loop ~%x ~%y ~%vx ~%vy 80)
               : unit)
            ]
          in
