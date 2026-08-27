@@ -34,3 +34,8 @@
 	background: #2ecc71;
 	cursor: pointer;
 }
+
+.creet.dragging {
+	outline: 3px solid #333;
+	opacity: 0.7;
+}

@@ -120,6 +120,8 @@ let () =
               Lwt.async (fun () ->
                 Js_of_ocaml_lwt.Lwt_js_events.mousedowns creet_dom (fun ev _ ->
                   dragging := true;
+                  (* dragging = true 이면 나중에 강/접촉 오염을 건너뜀. 지금은 class 표시만 *)
+                  Html.Manip.Class.add ~%creet "dragging";
                   Dom.preventDefault ev;
                   let rec follow () =
                     (* Lwt.pick : 리스트 중 먼저 끝나는 것만 쓰고 나머지는 취소 *)
@@ -151,6 +153,7 @@ let () =
                            Dom_html.document
                        in
                        dragging := false;
+                       Html.Manip.Class.remove ~%creet "dragging";
                        Lwt.return ())
                     ]
                   in
