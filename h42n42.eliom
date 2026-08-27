@@ -26,5 +26,7 @@ let () =
             ~title:"h42n42"
             ~css:[["css";"h42n42.css"]]
             Html.F.(body [
-              h1 [txt "Welcome from Eliom's distillery!"];
+              h1 [txt "h42n42"];
+              p [txt "Keep Creets away from the toxic river."];
+              p [txt "Drag sick Creets to the hospital to heal them."];
             ])))
