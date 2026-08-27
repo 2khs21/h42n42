@@ -24,20 +24,35 @@ let main_service =
 
 (* 핸들러: main_service에 HTML을 붙임.
    (fun () () -> ...) 첫 ()는 GET, 둘째 ()는 POST 파라미터.
-   Lwt.return = 비동기 결과. Eliom_tools.F.html = html/head/body 뼈대.
-   Html.F = Functional(정적 HTML). css 경로는 static/ 기준. *)
+   Lwt.return = 비동기 결과. Eliom_tools.D.html = html/head/body 뼈대.
+   Html.D = 클라이언트가 Manip으로 고칠 수 있는 노드. css 경로는 static/ 기준. *)
 let () =
   H42n42_app.register
     ~service:main_service
     (fun () () ->
+       let counter = span [txt "0"] in
+       let _ =
+         [%client
+           (Lwt.async (fun () ->
+              let rec loop n =
+                let%lwt () = Js_of_ocaml_lwt.Lwt_js.sleep 1. in
+                Html.Manip.replaceChildren ~%counter
+                  [txt (string_of_int n)];
+                loop (n + 1)
+              in
+              loop 1)
+            : unit)
+         ]
+       in
        Lwt.return
-         (Eliom_tools.F.html
+         (Eliom_tools.D.html
             ~title:"h42n42"
             ~css:[["css";"h42n42.css"]]
-            Html.F.(body [
+            Html.D.(body [
               h1 [txt "h42n42"];
               p [txt "Keep Creets away from the toxic river."];
               p [txt "Drag sick Creets to the hospital to heal them."];
+              p [counter];
             ])))
 
 (* 브라우에서만 실행. js_of_eliom이 JS로 컴파일하고, 출력은 서버가 아니라 콘솔로 감 *)
