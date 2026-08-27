@@ -44,8 +44,8 @@ let () =
             : unit)
          ]
        in
-       (* 경기장(800x440) 안쪽 좌표. Creet은 아직 정지. fst/snd = 튜플 1번째/2번째.
-          Html.D div라서 나중에 ~%creet 로 브라우저에서 집을 수 있음. *)
+       (* 경기장(800x440) 안쪽 좌표. fst/snd = 튜플 1번째/2번째.
+          Html.D div라서 ~%creet 로 브라우저에서 집을 수 있음. *)
        let start = (380, 190) in
        let creet =
          div
@@ -55,6 +55,24 @@ let () =
                a_style ("left: " ^ string_of_int (fst start) ^ "px; "
                         ^ "top: " ^ string_of_int (snd start) ^ "px;")]
            []
+       in
+       (* Creet 전용 Lwt. 카운터와 별 스레드. 0.05초마다 좌표만 바꾸고 벽은 아직 안 봄. *)
+       let _ =
+         [%client
+           (Lwt.async (fun () ->
+              let rec loop x y =
+                let%lwt () = Js_of_ocaml_lwt.Lwt_js.sleep 0.05 in
+                let x = x +. 2. in
+                let y = y +. 1. in
+                Html.Manip.SetCss.left ~%creet
+                  (string_of_int (int_of_float x) ^ "px");
+                Html.Manip.SetCss.top ~%creet
+                  (string_of_int (int_of_float y) ^ "px");
+                loop x y
+              in
+              loop 380. 190.)
+            : unit)
+         ]
        in
        Lwt.return
          (Eliom_tools.D.html
