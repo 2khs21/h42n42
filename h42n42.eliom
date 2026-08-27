@@ -47,56 +47,70 @@ let () =
             : unit)
          ]
        in
-       (* 경기장(800x440) 안쪽 좌표. fst/snd = 튜플 1번째/2번째.
-          Html.D div라서 ~%creet 로 브라우저에서 집을 수 있음. *)
-       let start = (380, 190) in
-       let creet =
-         div
-           (* ~a = HTML 속성. a_class → class="creet" (크기/색은 CSS).
-              a_style → left/top (원의 왼쪽 위 모서리). [] = 자식 없음.
-              ^ 는 문자열 이어붙이기. *)
-           ~a:[a_class ["creet"];
-               a_style ("left: " ^ string_of_int (fst start) ^ "px; "
-                        ^ "top: " ^ string_of_int (snd start) ^ "px;")]
-           []
+       (* spawn: div 하나 만들고 그 Creet만의 Lwt를 시작. 반환값은 그 div.
+          x y vx vy 는 float. ~% 로 클라이언트 loop에 넘김. *)
+       let spawn x y vx vy =
+         let creet =
+           div
+             (* ~a = HTML 속성. a_class → class="creet".
+                ^ 는 문자열 이어붙이기. [] = 자식 없음. *)
+             ~a:[a_class ["creet"];
+                 a_style ("left: " ^ string_of_int (int_of_float x) ^ "px; "
+                          ^ "top: " ^ string_of_int (int_of_float y) ^ "px;")]
+             []
+         in
+         let _ =
+           [%client
+             (Lwt.async (fun () ->
+                (* rec: 함수가 자기 자신을 다시 부를 수 있음. 없으면 loop 이름이 안 보임.
+                   인자가 곧 상태. OCaml은 x := x+1 대신 다음 호출에 새 값을 넘김.
+                   380. 처럼 점 = float. +. -. 는 float 전용 연산. *)
+                let rec loop x y vx vy =
+                  (* sleep 은 Lwt.t (나중에 끝나는 약속). Unix.sleep 처럼 탭을 안 멈춤.
+                     let%lwt () = 약속이 끝날 때까지 이 함수만 양보. lwt_ppx 가 bind 로 바꿈. *)
+                  let%lwt () = Js_of_ocaml_lwt.Lwt_js.sleep 0.05 in
+                  let x = x +. vx in
+                  let y = y +. vy in
+                  (* let vx, x = 튜플 두 값을 한 번에 묶음.
+                     if then else 도 값임. -. vx = float 부호 반전. *)
+                  let vx, x =
+                    if x < 0. then (-. vx, 0.)
+                    else if x > 760. then (-. vx, 760.)
+                    else (vx, x)
+                  in
+                  let vy, y =
+                    if y < 0. then (-. vy, 0.)
+                    else if y > 400. then (-. vy, 400.)
+                    else (vy, y)
+                  in
+                  (* ~%creet : 이 spawn 이 만든 DOM만 주입. 마리마다 다른 값 *)
+                  Html.Manip.SetCss.left ~%creet
+                    (string_of_int (int_of_float x) ^ "px");
+                  Html.Manip.SetCss.top ~%creet
+                    (string_of_int (int_of_float y) ^ "px");
+                  loop x y vx vy
+                in
+                (* ~%x : 서버의 spawn 인자를 클라이언트로. 마리마다 Lwt.async 가 따로 돔 *)
+                loop ~%x ~%y ~%vx ~%vy)
+              : unit)
+           ]
+         in
+         creet
        in
-       (* Creet 전용 Lwt. 카운터와 별 스레드.
-          지름 40 → left 0~760, top 0~400. 강/병원은 아직 안 들어감. *)
-       let _ =
-         [%client
-           (Lwt.async (fun () ->
-              (* rec: 함수가 자기 자신을 다시 부를 수 있음. 없으면 loop 이름이 안 보임.
-                 인자가 곧 상태. OCaml은 x := x+1 대신 다음 호출에 새 값을 넘김.
-                 380. 처럼 점 = float. 2 는 int, 2. 는 float. +. -. 는 float 전용 연산. *)
-              let rec loop x y vx vy =
-                (* sleep 은 Lwt.t (나중에 끝나는 약속). Unix.sleep 처럼 탭을 안 멈춤.
-                   let%lwt () = 약속이 끝날 때까지 이 함수만 양보. lwt_ppx 가 bind 로 바꿈.
-                   0.05 = 0.05초. *)
-                let%lwt () = Js_of_ocaml_lwt.Lwt_js.sleep 0.05 in
-                let x = x +. vx in
-                let y = y +. vy in
-                (* let vx, x = ... 튜플 두 값을 한 번에 묶음.
-                   if then else 도 값임 (문장이 아님). -. vx = float 부호 반전. *)
-                let vx, x =
-                  if x < 0. then (-. vx, 0.)
-                  else if x > 760. then (-. vx, 760.)
-                  else (vx, x)
-                in
-                let vy, y =
-                  if y < 0. then (-. vy, 0.)
-                  else if y > 400. then (-. vy, 400.)
-                  else (vy, y)
-                in
-                (* ~%creet : 서버가 만든 DOM을 클라이언트로 주입 *)
-                Html.Manip.SetCss.left ~%creet
-                  (string_of_int (int_of_float x) ^ "px");
-                Html.Manip.SetCss.top ~%creet
-                  (string_of_int (int_of_float y) ^ "px");
-                loop x y vx vy (* 재귀 = 다음 프레임. 맨 안쪽 식이 반환값 *)
-              in
-              loop 380. 190. 2. 1.) (* 첫 호출: 위치, 속도 *)
-            : unit) (* : unit = [%client] 조각의 타입. 없으면 추론 실패할 수 있음 *)
-         ]
+       (* List.map f list = 각 원소에 f를 적용한 새 리스트.
+          fun (x, y, vx, vy) -> 튜플을 네 인자로 풀기.
+          속도가 달라서 경로가 다름. 겹침 판정 없음 = 통과. *)
+       let creets =
+         List.map
+           (fun (x, y, vx, vy) -> spawn x y vx vy)
+           [
+             (380., 190., 2., 1.);
+             (80., 60., -2., 1.);
+             (500., 40., 1., -2.);
+             (200., 300., -1., -1.);
+             (620., 180., 2., -1.);
+             (40., 220., 1., 2.);
+           ]
        in
        Lwt.return
          (Eliom_tools.D.html
@@ -107,10 +121,10 @@ let () =
               p [txt "Keep Creets away from the toxic river."];
               p [txt "Drag sick Creets to the hospital to heal them."];
               p [counter];
-              (* 위→아래: 강 / 경기장 / 병원. creet는 arena 자식이라 left/top이 회색 영역 기준. *)
+              (* 위→아래: 강 / 경기장 / 병원. creets 는 div 리스트 = arena 의 자식들 *)
               div ~a:[a_class ["board"]] [
                 div ~a:[a_class ["river"]] [txt "river"];
-                div ~a:[a_class ["arena"]] [creet];
+                div ~a:[a_class ["arena"]] creets;
                 div ~a:[a_class ["hospital"]] [txt "hospital"];
               ];
             ])))
