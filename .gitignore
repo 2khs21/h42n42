@@ -2,6 +2,7 @@
 _server/
 _client/
 _deps/
+.depend
 local/
 *.cmo
 *.cmi
