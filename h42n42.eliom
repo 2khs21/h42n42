@@ -61,51 +61,101 @@ let () =
          in
          let _ =
            [%client
-             (Lwt.async (fun () ->
-                (* 난수 시드. 없으면 새로고침마다 같은 수열 *)
-                Random.self_init ();
-                (* rec: 함수가 자기 자신을 다시 부를 수 있음. 없으면 loop 이름이 안 보임.
-                   인자가 곧 상태. OCaml은 x := x+1 대신 다음 호출에 새 값을 넘김.
-                   380. 처럼 점 = float. +. -. 는 float 전용 연산. *)
-                let rec loop x y vx vy steps =
-                  (* sleep 은 Lwt.t (나중에 끝나는 약속). Unix.sleep 처럼 탭을 안 멈춤.
-                     let%lwt () = 약속이 끝날 때까지 이 함수만 양보. lwt_ppx 가 bind 로 바꿈. *)
+             (* let open M in = 이 블록 안에서만 M 의 이름(Dom, Js, Dom_html)을 씀 *)
+             (let open Js_of_ocaml in
+              (* ref : 상자. !x 읽기, x := v 쓰기. C 의 ! 부정과 다름.
+                 걷기 루프와 드래그가 같은 좌표를 나눠 가짐. *)
+              let x = ref ~%x in
+              let y = ref ~%y in
+              let vx = ref ~%vx in
+              let vy = ref ~%vy in
+              let dragging = ref false in
+              (* To_dom.of_div : 이 값이 div 일 때 HTMLElement. of_element 는 parentElement 가 없음 *)
+              let creet_dom = Html.To_dom.of_div ~%creet in
+              (* 난수 시드. 없으면 새로고침마다 같은 수열 *)
+              Random.self_init ();
+              Lwt.async (fun () ->
+                let rec loop steps =
                   let%lwt () = Js_of_ocaml_lwt.Lwt_js.sleep 0.05 in
-                  (* steps 가 0 이면 방향만 새로. 속도 크기는 2. 로 유지.
-                     Random.float a = 0. 이상 a 미만. Random.int n = 0 이상 n-1 이하.
-                     2. *. 3.14159 ≈ 한 바퀴(라디안). cos/sin = 그 각도의 x/y.
-                     80 + Random.int 40 → 80~119프레임 × 0.05초 ≈ 4~6초에 한 번. *)
-                  let steps, vx, vy =
+                  (* steps 가 0 이면 방향만 새로. 속도 크기 2.
+                     Random.float a = 0. 이상 a 미만. Random.int n = 0..n-1.
+                     2. *. 3.14159 ≈ 한 바퀴(라디안). cos/sin = 그 각도의 x/y. *)
+                  let steps, nvx, nvy =
                     if steps <= 0 then
                       let angle = Random.float (2. *. 3.14159) in
                       (80 + Random.int 40, 2. *. cos angle, 2. *. sin angle)
                     else
-                      (steps - 1, vx, vy)
+                      (steps - 1, !vx, !vy)
                   in
-                  let x = x +. vx in
-                  let y = y +. vy in
-                  (* let vx, x = 튜플 두 값을 한 번에 묶음.
-                     if then else 도 값임. -. vx = float 부호 반전. *)
-                  let vx, x =
-                    if x < 0. then (-. vx, 0.)
-                    else if x > 760. then (-. vx, 760.)
-                    else (vx, x)
-                  in
-                  let vy, y =
-                    if y < 0. then (-. vy, 0.)
-                    else if y > 400. then (-. vy, 400.)
-                    else (vy, y)
-                  in
-                  (* ~%creet : 이 spawn 이 만든 DOM만 주입. 마리마다 다른 값 *)
-                  Html.Manip.SetCss.left ~%creet
-                    (string_of_int (int_of_float x) ^ "px");
-                  Html.Manip.SetCss.top ~%creet
-                    (string_of_int (int_of_float y) ^ "px");
-                  loop x y vx vy steps
+                  vx := nvx;
+                  vy := nvy;
+                  (* not !dragging : 상자의 bool 을 읽고 부정. 드래그 중이면 물리 생략 *)
+                  if not !dragging then begin
+                    x := !x +. !vx;
+                    y := !y +. !vy;
+                    let nvx, nx =
+                      if !x < 0. then (-. !vx, 0.)
+                      else if !x > 760. then (-. !vx, 760.)
+                      else (!vx, !x)
+                    in
+                    let nvy, ny =
+                      if !y < 0. then (-. !vy, 0.)
+                      else if !y > 400. then (-. !vy, 400.)
+                      else (!vy, !y)
+                    in
+                    vx := nvx;
+                    vy := nvy;
+                    x := nx;
+                    y := ny;
+                    Html.Manip.SetCss.left ~%creet
+                      (string_of_int (int_of_float !x) ^ "px");
+                    Html.Manip.SetCss.top ~%creet
+                      (string_of_int (int_of_float !y) ^ "px")
+                  end;
+                  loop steps
                 in
-                (* ~%x : 서버의 spawn 인자를 클라이언트로. 마리마다 Lwt.async 가 따로 돔.
-                   80 = 첫 방향 전환까지 대기 프레임 *)
-                loop ~%x ~%y ~%vx ~%vy 80)
+                loop 80);
+              (* mousedowns : 누를 때마다 핸들러. 두 번째 인자는 "다음 클릭까지 취소"용 Lwt.
+                 move/up 은 document 에서 받음 = 원 밖으로 커서가 나가도 드래그 유지. *)
+              Lwt.async (fun () ->
+                Js_of_ocaml_lwt.Lwt_js_events.mousedowns creet_dom (fun ev _ ->
+                  dragging := true;
+                  Dom.preventDefault ev;
+                  let rec follow () =
+                    (* Lwt.pick : 리스트 중 먼저 끝나는 것만 쓰고 나머지는 취소 *)
+                    Lwt.pick [
+                      (let%lwt ev =
+                         Js_of_ocaml_lwt.Lwt_js_events.mousemove
+                           Dom_html.document
+                       in
+                       (* offsetParent = position:relative 인 arena (CSS left/top 기준점).
+                          getBoundingClientRect = 화면상 사각형.
+                          clientX/Y 는 뷰포트 좌표. -20. 은 원 반지름.
+                          Js.Opt.get o f = JS null 이면 f ()
+                          :> 는 타입을 더 넓은 HTMLElement 로 보는 것 *)
+                       let parent =
+                         Js.Opt.get creet_dom##.offsetParent
+                           (fun () -> (creet_dom :> Dom_html.element Js.t))
+                       in
+                       let r = parent##getBoundingClientRect in
+                       (* Js.to_float : JS Number 를 OCaml float 로. ##. 필드는 number_t 인 경우가 많음 *)
+                       x := Js.to_float ev##.clientX -. Js.to_float r##.left -. 20.;
+                       y := Js.to_float ev##.clientY -. Js.to_float r##.top -. 20.;
+                       Html.Manip.SetCss.left ~%creet
+                         (string_of_int (int_of_float !x) ^ "px");
+                       Html.Manip.SetCss.top ~%creet
+                         (string_of_int (int_of_float !y) ^ "px");
+                       follow ());
+                      (let%lwt _ =
+                         Js_of_ocaml_lwt.Lwt_js_events.mouseup
+                           Dom_html.document
+                       in
+                       dragging := false;
+                       Lwt.return ())
+                    ]
+                  in
+                  follow ()));
+              ()
               : unit)
            ]
          in
