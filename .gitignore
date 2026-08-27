@@ -1,0 +1,35 @@
+# OCaml / Eliom build
+_server/
+_client/
+_deps/
+local/
+*.cmo
+*.cmi
+*.cmx
+*.cma
+*.cmxa
+*.cmxs
+*.o
+*.annot
+*.cmt
+*.cmti
+*.byte
+*.opt
+*.js
+!static/**/*.js
+
+# Generated Ocsigen config
+*.conf
+!*.conf.in
+
+# Dune / opam
+_build/
+.merlin
+*.install
+
+# OS / editor
+.DS_Store
+*~
+*.swp
+.vscode/
+.idea/
