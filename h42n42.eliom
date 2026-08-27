@@ -89,6 +89,15 @@ let () =
                   Html.Manip.Class.add ~%creet "sick"
                 end
               in
+              let heal () =
+                if !sick then begin
+                  sick := false;
+                  (* 병일 때 0.85 배였으므로 되돌림. 다음 랜덤 방향은 speed 2. *)
+                  vx := !vx /. 0.85;
+                  vy := !vy /. 0.85;
+                  Html.Manip.Class.remove ~%creet "sick"
+                end
+              in
               (* 난수 시드. 없으면 새로고침마다 같은 수열 *)
               Random.self_init ();
               Lwt.async (fun () ->
@@ -155,7 +164,6 @@ let () =
               Lwt.async (fun () ->
                 Js_of_ocaml_lwt.Lwt_js_events.mousedowns creet_dom (fun ev _ ->
                   dragging := true;
-                  (* dragging = true 이면 나중에 강/접촉 오염을 건너뜀. 지금은 class 표시만 *)
                   Html.Manip.Class.add ~%creet "dragging";
                   Dom.preventDefault ev;
                   let rec follow () =
@@ -189,6 +197,8 @@ let () =
                        in
                        dragging := false;
                        Html.Manip.Class.remove ~%creet "dragging";
+                       (* 놓은 순간에만 치료. 걸어 y>=400 에 닿는 경로는 여기로 안 옴 *)
+                       if !sick && !y >= 400. then heal ();
                        Lwt.return ())
                     ]
                   in
