@@ -70,6 +70,8 @@ let () =
               let vx = ref ~%vx in
               let vy = ref ~%vy in
               let dragging = ref false in
+              (* false = 건강, true = 병. 강(y <= 0)에 닿으면 true *)
+              let sick = ref false in
               (* To_dom.of_div : 이 값이 div 일 때 HTMLElement. of_element 는 parentElement 가 없음 *)
               let creet_dom = Html.To_dom.of_div ~%creet in
               (* 난수 시드. 없으면 새로고침마다 같은 수열 *)
@@ -83,7 +85,8 @@ let () =
                   let steps, nvx, nvy =
                     if steps <= 0 then
                       let angle = Random.float (2. *. 3.14159) in
-                      (80 + Random.int 40, 2. *. cos angle, 2. *. sin angle)
+                      let speed = if !sick then 1.7 else 2. in
+                      (80 + Random.int 40, speed *. cos angle, speed *. sin angle)
                     else
                       (steps - 1, !vx, !vy)
                   in
@@ -107,6 +110,14 @@ let () =
                     vy := nvy;
                     x := nx;
                     y := ny;
+                    (* 드래그 중이면 오염 안 됨. 이미 병이면 한 번만.
+                       y <= 0 : 경기장 윗변 = 강과 맞닿음 *)
+                    if (not !sick) && !y <= 0. then begin
+                      sick := true;
+                      vx := !vx *. 0.85;
+                      vy := !vy *. 0.85;
+                      Html.Manip.Class.add ~%creet "sick"
+                    end;
                     Html.Manip.SetCss.left ~%creet
                       (string_of_int (int_of_float !x) ^ "px");
                     Html.Manip.SetCss.top ~%creet
