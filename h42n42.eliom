@@ -11,6 +11,9 @@ open Html.D (* HTML을 OCaml 값으로 만드는 TyXML. D = DOM(고유 id). F는
 (* 모든 Creet 의 좌표·병 여부를 한 리스트에. spawn_one 이 각자 자기 ref 를 넣음 *)
 let flock = ref []
 
+(* 전역 속력 배율. 모든 마리의 이동에 곱함. 1. 에서 시작해 점점 커짐 *)
+let speed_mul = ref 1.
+
 (* 브라우저에서 Creet 하나 만들고 Lwt 시작. 서버는 이걸 부르기만 함. *)
 let spawn_one arena x y vx vy =
   (* let open M in = 이 블록 안에서만 M 의 이름(Dom, Js, Dom_html)을 씀 *)
@@ -75,8 +78,8 @@ let spawn_one arena x y vx vy =
       vy := nvy;
       (* not !dragging : 상자의 bool 을 읽고 부정. 드래그 중이면 물리 생략 *)
       if not !dragging then begin
-        x := !x +. !vx;
-        y := !y +. !vy;
+        x := !x +. !vx *. !speed_mul;
+        y := !y +. !vy *. !speed_mul;
         let nvx, nx =
           if !x < 0. then (-. !vx, 0.)
           else if !x > 760. then (-. !vx, 760.)
@@ -222,6 +225,14 @@ let () =
        let _ =
          [%client
            (Lwt.async (fun () ->
+              let rec ramp () =
+                let%lwt () = Js_of_ocaml_lwt.Lwt_js.sleep 8. in
+                (* 8초마다 10%p. 약 80초면 2배, 이후 더 빨라짐 *)
+                speed_mul := !speed_mul +. 0.1;
+                ramp ()
+              in
+              ramp ());
+            Lwt.async (fun () ->
               let rec breed () =
                 let%lwt () = Js_of_ocaml_lwt.Lwt_js.sleep 5. in
                 let any_healthy =
