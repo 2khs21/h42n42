@@ -13,12 +13,23 @@
 	background: #4a90d9;
 }
 
+/* relative: 자식 .creet 의 absolute 기준점이 경기장 왼쪽 위가 됨 */
 .arena {
 	height: 440px;
 	background: #e8e8e8;
+	position: relative;
 }
 
 .hospital {
 	height: 80px;
 	background: #7dcea0;
+}
+
+/* left/top은 원 왼쪽 위. 지름 40px, 이미지는 없음 */
+.creet {
+	position: absolute;
+	width: 40px;
+	height: 40px;
+	border-radius: 50%;
+	background: #2ecc71;
 }

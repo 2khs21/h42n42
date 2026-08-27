@@ -44,6 +44,18 @@ let () =
             : unit)
          ]
        in
+       (* 경기장(800x440) 안쪽 좌표. Creet은 아직 정지. fst/snd = 튜플 1번째/2번째.
+          Html.D div라서 나중에 ~%creet 로 브라우저에서 집을 수 있음. *)
+       let start = (380, 190) in
+       let creet =
+         div
+           (* ~a = HTML 속성. a_class → class="creet" (크기/색은 CSS).
+              a_style → left/top (원의 왼쪽 위 모서리). [] = 자식 없음. *)
+           ~a:[a_class ["creet"];
+               a_style ("left: " ^ string_of_int (fst start) ^ "px; "
+                        ^ "top: " ^ string_of_int (snd start) ^ "px;")]
+           []
+       in
        Lwt.return
          (Eliom_tools.D.html
             ~title:"h42n42"
@@ -53,9 +65,10 @@ let () =
               p [txt "Keep Creets away from the toxic river."];
               p [txt "Drag sick Creets to the hospital to heal them."];
               p [counter];
+              (* 위→아래: 강 / 경기장 / 병원. creet는 arena 자식이라 left/top이 회색 영역 기준. *)
               div ~a:[a_class ["board"]] [
                 div ~a:[a_class ["river"]] [txt "river"];
-                div ~a:[a_class ["arena"]] [];
+                div ~a:[a_class ["arena"]] [creet];
                 div ~a:[a_class ["hospital"]] [txt "hospital"];
               ];
             ])))
