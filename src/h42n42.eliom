@@ -356,7 +356,3 @@ let () =
                 overlay;
               ];
             ])))
-
-(* 브라우에서만 실행. js_of_eliom이 JS로 컴파일하고, 출력은 서버가 아니라 콘솔로 감 *)
-let%client _ =
-  print_endline "hello from client"

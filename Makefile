@@ -31,6 +31,8 @@ export ELIOM_SERVER_DIR := _server
 export ELIOM_CLIENT_DIR := _client
 export ELIOM_TYPE_DIR   := _server
 DEPSDIR := _deps
+# src/ sources need matching dirs for .cmo / .type_mli / eliomdep output.
+$(shell mkdir -p $(ELIOM_SERVER_DIR)/src $(ELIOM_CLIENT_DIR)/src $(DEPSDIR)/src)
 
 ifeq ($(DEBUG),yes)
   GENERATE_DEBUG ?= -g
@@ -200,7 +202,7 @@ $(TEST_PREFIX)$(ELIOMSTATICDIR)/$(PROJECT_NAME).js: $(call objs,$(ELIOM_CLIENT_D
 ${ELIOM_CLIENT_DIR}/%.cmi: %.mli
 	${JS_OF_ELIOM} -c ${CLIENT_INC} $(GENERATE_DEBUG) $<
 
-${ELIOM_CLIENT_DIR}/%.cmo: %.eliom
+${ELIOM_CLIENT_DIR}/%.cmo: %.eliom ${ELIOM_TYPE_DIR}/%.type_mli
 	${JS_OF_ELIOM} -c ${CLIENT_INC} $(GENERATE_DEBUG) $<
 ${ELIOM_CLIENT_DIR}/%.cmo: %.ml
 	${JS_OF_ELIOM} -c ${CLIENT_INC} $(GENERATE_DEBUG) $<
@@ -236,3 +238,7 @@ clean:
 
 distclean: clean
 	-rm -rf $(TEST_PREFIX) $(DEPSDIR) .depend
+
+.PHONY: fclean re
+fclean: distclean
+re: fclean all

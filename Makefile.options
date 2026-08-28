@@ -5,10 +5,9 @@
 
 PROJECT_NAME := h42n42
 
-# Source files for the server
-SERVER_FILES := $(wildcard *.eliomi *.eliom)
-# Source files for the client
-CLIENT_FILES := $(wildcard *.eliomi *.eliom)
+# Sources live in src/. Distillery maps these paths onto _server/src and _client/src.
+SERVER_FILES := src/h42n42.eliom
+CLIENT_FILES := src/h42n42.eliom
 
 # OCamlfind packages for the server
 SERVER_PACKAGES := js_of_ocaml-ppx_deriving_json
