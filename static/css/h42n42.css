@@ -6,6 +6,26 @@
 	width: 800px;
 	height: 600px;
 	border: 1px solid #333;
+	position: relative;
+}
+
+.overlay {
+	display: none;
+	position: absolute;
+	left: 0;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	background: rgba(0, 0, 0, 0.65);
+	color: #fff;
+	font-size: 64px;
+	font-weight: bold;
+	align-items: center;
+	justify-content: center;
+}
+
+.overlay.visible {
+	display: flex;
 }
 
 .river {

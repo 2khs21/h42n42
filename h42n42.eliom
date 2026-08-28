@@ -14,6 +14,9 @@ let flock = ref []
 (* 전역 속력 배율. 모든 마리의 이동에 곱함. 1. 에서 시작해 점점 커짐 *)
 let speed_mul = ref 1.
 
+(* 건강이 0마리면 true. 오버레이를 한 번만 띄움 *)
+let game_over = ref false
+
 (* 브라우저에서 Creet 하나 만들고 Lwt 시작. 서버는 이걸 부르기만 함. *)
 let spawn_one arena x y vx vy =
   (* let open M in = 이 블록 안에서만 M 의 이름(Dom, Js, Dom_html)을 씀 *)
@@ -207,6 +210,7 @@ let () =
          ]
        in
        let arena = div ~a:[a_class ["arena"]] [] in
+       let overlay = div ~a:[a_class ["overlay"]] [txt "GAME OVER"] in
        (* ignore : spawn_one 반환값 () 를 버림. [%client] 가 페이지 로드 때 spawn_one 실행 *)
        List.iter
          (fun (x, y, vx, vy) ->
@@ -248,7 +252,23 @@ let () =
                 end;
                 breed ()
               in
-              breed ())
+              breed ());
+            Lwt.async (fun () ->
+              let rec watch () =
+                let%lwt () = Js_of_ocaml_lwt.Lwt_js.sleep 0.2 in
+                (* flock <> [] : 시작 직후 빈 리스트로 끝나지 않게.
+                   not (List.exists ...) = 건강이 한 마리도 없음 *)
+                if not !game_over
+                   && !flock <> []
+                   && not (List.exists (fun (_, _, sick, _) -> not !sick) !flock)
+                then begin
+                  game_over := true;
+                  Html.Manip.Class.add ~%overlay "visible";
+                  Lwt.return ()
+                end
+                else watch ()
+              in
+              watch ())
             : unit)
          ]
        in
@@ -266,6 +286,7 @@ let () =
                 div ~a:[a_class ["river"]] [txt "river"];
                 arena;
                 div ~a:[a_class ["hospital"]] [txt "hospital"];
+                overlay;
               ];
             ])))
 
