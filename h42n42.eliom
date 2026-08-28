@@ -277,23 +277,6 @@ let () =
   H42n42_app.register
     ~service:main_service
     (fun () () ->
-       let counter = span [txt "0"] in
-       (* let _ = 값을 안 씀. [%client] = 이 HTML을 보낼 때 브라우저에서 실행할 코드.
-          Lwt.async = 루프를 백그라운드로 시작, 페이지 생성은 안 기다림.
-          rec / let%lwt 문법은 아래 Creet loop 주석과 같음. *)
-       let _ =
-         [%client
-           (Lwt.async (fun () ->
-              let rec loop n =
-                let%lwt () = Js_of_ocaml_lwt.Lwt_js.sleep 1. in
-                Html.Manip.replaceChildren ~%counter
-                  [txt (string_of_int n)];
-                loop (n + 1)
-              in
-              loop 1)
-            : unit)
-         ]
-       in
        let arena = div ~a:[a_class ["arena"]] [] in
        let overlay = div ~a:[a_class ["overlay"]] [txt "GAME OVER"] in
        (* ignore : spawn_one 반환값 () 를 버림. [%client] 가 페이지 로드 때 spawn_one 실행 *)
@@ -365,7 +348,6 @@ let () =
               h1 [txt "h42n42"];
               p [txt "Keep Creets away from the toxic river."];
               p [txt "Drag sick Creets to the hospital to heal them."];
-              p [counter];
               (* 위→아래: 강 / 경기장 / 병원. Creet 은 클라이언트가 arena 에 append *)
               div ~a:[a_class ["board"]] [
                 div ~a:[a_class ["river"]] [txt "river"];
