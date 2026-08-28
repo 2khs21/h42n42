@@ -42,16 +42,19 @@ let spawn_one arena x y vx vy =
   let sick = ref false in
   let size = ref 40. in
   let berserk = ref false in
+  let mean = ref false in
   let alive = ref true in
   (* flock 에 이 마리의 상자를 넣음. 다른 마리가 거리 계산에 씀 *)
   flock := (x, y, sick, dragging, size) :: !flock;
   (* To_dom.of_div : 이 값이 div 일 때 HTMLElement. of_element 는 parentElement 가 없음 *)
   let creet_dom = Html.To_dom.of_div creet in
   let die () =
-    alive := false;
-    (* List.filter p xs = p 가 참인 것만 남김. != 로 이 마리의 x ref 를 뺌 *)
-    flock := List.filter (fun (ox, _, _, _, _) -> ox != x) !flock;
-    Html.Manip.removeChild arena creet
+    if !alive then begin
+      alive := false;
+      (* List.filter p xs = p 가 참인 것만 남김. != 로 이 마리의 x ref 를 뺌 *)
+      flock := List.filter (fun (ox, _, _, _, _) -> ox != x) !flock;
+      Html.Manip.removeChild arena creet
+    end
   in
   let rec evolve () =
     let%lwt () = Js_of_ocaml_lwt.Lwt_js.sleep 10. in
@@ -63,12 +66,26 @@ let spawn_one arena x y vx vy =
       (* 40 * 1.1^15 ≈ 167. 4배=160 이면 사망 *)
       if !size >= 160. then (die (); Lwt.return ()) else evolve ()
     end
+    else if !mean then Lwt.return ()
     else if !sick then begin
-      (* 병든 동안 10초마다 10% *)
-      if Random.float 1. < 0.1 then begin
+      (* r < 0.1 Berserk, 0.1 <= r < 0.2 Mean, 그 외 일반 병. 둘 다 안 됨 *)
+      let r = Random.float 1. in
+      if r < 0.1 then begin
         berserk := true;
         Html.Manip.Class.remove creet "sick";
         Html.Manip.Class.add creet "berserk"
+      end
+      else if r < 0.2 then begin
+        mean := true;
+        size := 40. *. 0.85;
+        Html.Manip.SetCss.width creet (string_of_int (int_of_float !size) ^ "px");
+        Html.Manip.SetCss.height creet (string_of_int (int_of_float !size) ^ "px");
+        Html.Manip.Class.remove creet "sick";
+        Html.Manip.Class.add creet "mean";
+        Lwt.async (fun () ->
+          let%lwt () = Js_of_ocaml_lwt.Lwt_js.sleep 60. in
+          die ();
+          Lwt.return ())
       end;
       evolve ()
     end
@@ -84,8 +101,8 @@ let spawn_one arena x y vx vy =
     end
   in
   let heal () =
-    (* Berserk 는 치료 불가 *)
-    if !sick && not !berserk then begin
+    (* Berserk / Mean 은 치료 불가 *)
+    if !sick && not !berserk && not !mean then begin
       sick := false;
       vx := !vx /. 0.85;
       vy := !vy /. 0.85;
@@ -99,11 +116,41 @@ let spawn_one arena x y vx vy =
       if not !alive then Lwt.return ()
       else begin
       let%lwt () = Js_of_ocaml_lwt.Lwt_js.sleep 0.05 in
-      (* steps 가 0 이면 방향만 새로. 속도 크기 2.
-         Random.float a = 0. 이상 a 미만. Random.int n = 0..n-1.
-         2. *. 3.14159 ≈ 한 바퀴(라디안). cos/sin = 그 각도의 x/y. *)
+      if !mean then begin
+        (* List.fold_left : 리스트를 돌며 누적값 갱신. 가장 가까운 건강의 중심.
+           == 는 같은 ref 인지. match 는 경우 나누기. None/Some = 값 없음/있음. *)
+        let mx = !x +. !size /. 2. in
+        let my = !y +. !size /. 2. in
+        let nearest =
+          List.fold_left
+            (fun acc (ox, oy, osick, _, osize) ->
+               if !osick || ox == x then acc
+               else
+                 let cx = !ox +. !osize /. 2. in
+                 let cy = !oy +. !osize /. 2. in
+                 let d = (mx -. cx) *. (mx -. cx) +. (my -. cy) *. (my -. cy) in
+                 match acc with
+                 | None -> Some (d, cx, cy)
+                 | Some (best, _, _) ->
+                     if d < best then Some (d, cx, cy) else acc)
+            None !flock
+        in
+        match nearest with
+        | None -> ()
+        | Some (_, cx, cy) ->
+            let dx = cx -. mx in
+            let dy = cy -. my in
+            let len = sqrt (dx *. dx +. dy *. dy) in
+            if len > 0.001 then begin
+              vx := 1.7 *. dx /. len;
+              vy := 1.7 *. dy /. len
+            end
+      end;
+      (* steps 가 0 이면 방향만 새로. Mean 은 추적만 함.
+         Random.float a = 0. 이상 a 미만. Random.int n = 0..n-1. *)
       let steps, nvx, nvy =
-        if steps <= 0 then
+        if !mean then (steps, !vx, !vy)
+        else if steps <= 0 then
           let angle = Random.float (2. *. 3.14159) in
           let speed = if !sick then 1.7 else 2. in
           (80 + Random.int 40, speed *. cos angle, speed *. sin angle)
@@ -161,7 +208,7 @@ let spawn_one arena x y vx vy =
      move/up 은 document 에서 받음 = 원 밖으로 커서가 나가도 드래그 유지. *)
   Lwt.async (fun () ->
     Js_of_ocaml_lwt.Lwt_js_events.mousedowns creet_dom (fun ev _ ->
-      if !berserk || not !alive then Lwt.return ()
+      if !berserk || !mean || not !alive then Lwt.return ()
       else begin
       dragging := true;
       Html.Manip.Class.add creet "dragging";
@@ -198,7 +245,7 @@ let spawn_one arena x y vx vy =
            dragging := false;
            Html.Manip.Class.remove creet "dragging";
            (* 놓은 순간에만 치료. 걸어 y>=400 에 닿는 경로는 여기로 안 옴 *)
-           if !sick && not !berserk && !y >= 400. then heal ();
+           if !sick && not !berserk && not !mean && !y >= 400. then heal ();
            Lwt.return ())
         ]
       in
