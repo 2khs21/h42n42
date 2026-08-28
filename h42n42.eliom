@@ -40,22 +40,53 @@ let spawn_one arena x y vx vy =
   let dragging = ref false in
   (* false = 건강, true = 병. 강(y <= 0)에 닿으면 true *)
   let sick = ref false in
+  let size = ref 40. in
+  let berserk = ref false in
+  let alive = ref true in
   (* flock 에 이 마리의 상자를 넣음. 다른 마리가 거리 계산에 씀 *)
-  flock := (x, y, sick, dragging) :: !flock;
+  flock := (x, y, sick, dragging, size) :: !flock;
   (* To_dom.of_div : 이 값이 div 일 때 HTMLElement. of_element 는 parentElement 가 없음 *)
   let creet_dom = Html.To_dom.of_div creet in
+  let die () =
+    alive := false;
+    (* List.filter p xs = p 가 참인 것만 남김. != 로 이 마리의 x ref 를 뺌 *)
+    flock := List.filter (fun (ox, _, _, _, _) -> ox != x) !flock;
+    Html.Manip.removeChild arena creet
+  in
+  let rec evolve () =
+    let%lwt () = Js_of_ocaml_lwt.Lwt_js.sleep 10. in
+    if not !alive then Lwt.return ()
+    else if !berserk then begin
+      size := !size *. 1.1;
+      Html.Manip.SetCss.width creet (string_of_int (int_of_float !size) ^ "px");
+      Html.Manip.SetCss.height creet (string_of_int (int_of_float !size) ^ "px");
+      (* 40 * 1.1^15 ≈ 167. 4배=160 이면 사망 *)
+      if !size >= 160. then (die (); Lwt.return ()) else evolve ()
+    end
+    else if !sick then begin
+      (* 병든 동안 10초마다 10% *)
+      if Random.float 1. < 0.1 then begin
+        berserk := true;
+        Html.Manip.Class.remove creet "sick";
+        Html.Manip.Class.add creet "berserk"
+      end;
+      evolve ()
+    end
+    else Lwt.return ()
+  in
   let contaminate () =
     if not !sick then begin
       sick := true;
       vx := !vx *. 0.85;
       vy := !vy *. 0.85;
-      Html.Manip.Class.add creet "sick"
+      Html.Manip.Class.add creet "sick";
+      Lwt.async (fun () -> evolve ())
     end
   in
   let heal () =
-    if !sick then begin
+    (* Berserk 는 치료 불가 *)
+    if !sick && not !berserk then begin
       sick := false;
-      (* 병일 때 0.85 배였으므로 되돌림. 다음 랜덤 방향은 speed 2. *)
       vx := !vx /. 0.85;
       vy := !vy /. 0.85;
       Html.Manip.Class.remove creet "sick"
@@ -65,6 +96,8 @@ let spawn_one arena x y vx vy =
   Random.self_init ();
   Lwt.async (fun () ->
     let rec loop steps =
+      if not !alive then Lwt.return ()
+      else begin
       let%lwt () = Js_of_ocaml_lwt.Lwt_js.sleep 0.05 in
       (* steps 가 0 이면 방향만 새로. 속도 크기 2.
          Random.float a = 0. 이상 a 미만. Random.int n = 0..n-1.
@@ -83,14 +116,16 @@ let spawn_one arena x y vx vy =
       if not !dragging then begin
         x := !x +. !vx *. !speed_mul;
         y := !y +. !vy *. !speed_mul;
+        let max_x = 800. -. !size in
+        let max_y = 440. -. !size in
         let nvx, nx =
           if !x < 0. then (-. !vx, 0.)
-          else if !x > 760. then (-. !vx, 760.)
+          else if !x > max_x then (-. !vx, max_x)
           else (!vx, !x)
         in
         let nvy, ny =
           if !y < 0. then (-. !vy, 0.)
-          else if !y > 400. then (-. !vy, 400.)
+          else if !y > max_y then (-. !vy, max_y)
           else (!vy, !y)
         in
         vx := nvx;
@@ -101,16 +136,15 @@ let spawn_one arena x y vx vy =
            y <= 0 : 경기장 윗변 = 강과 맞닿음 *)
         if (not !sick) && !y <= 0. then contaminate ();
         (* 건강이고, 안 잡힌 상태일 때만 전염을 받음.
-           중심 거리 <= 20+20. 겹쳐 있는 동안 매 프레임 2%.
-           Random.float 1. < 0.02 = 2%.
-           List.iter : 리스트 각 원소에 함수. != 는 물리 비교(같은 ref 인가). *)
+           중심 거리 <= r1+r2. 겹쳐 있는 동안 매 프레임 2%. *)
         if (not !sick) && (not !dragging) then
           List.iter
-            (fun (ox, oy, osick, _) ->
+            (fun (ox, oy, osick, _, osize) ->
                if ox != x && !osick then
-                 let dx = (!x +. 20.) -. (!ox +. 20.) in
-                 let dy = (!y +. 20.) -. (!oy +. 20.) in
-                 if dx *. dx +. dy *. dy <= 40. *. 40.
+                 let dx = (!x +. !size /. 2.) -. (!ox +. !osize /. 2.) in
+                 let dy = (!y +. !size /. 2.) -. (!oy +. !osize /. 2.) in
+                 let r = !size /. 2. +. !osize /. 2. in
+                 if dx *. dx +. dy *. dy <= r *. r
                     && Random.float 1. < 0.02
                  then contaminate ())
             !flock;
@@ -120,12 +154,15 @@ let spawn_one arena x y vx vy =
           (string_of_int (int_of_float !y) ^ "px")
       end;
       loop steps
+      end
     in
     loop 80);
   (* mousedowns : 누를 때마다 핸들러. 두 번째 인자는 "다음 클릭까지 취소"용 Lwt.
      move/up 은 document 에서 받음 = 원 밖으로 커서가 나가도 드래그 유지. *)
   Lwt.async (fun () ->
     Js_of_ocaml_lwt.Lwt_js_events.mousedowns creet_dom (fun ev _ ->
+      if !berserk || not !alive then Lwt.return ()
+      else begin
       dragging := true;
       Html.Manip.Class.add creet "dragging";
       Dom.preventDefault ev;
@@ -138,7 +175,7 @@ let spawn_one arena x y vx vy =
            in
            (* offsetParent = position:relative 인 arena (CSS left/top 기준점).
               getBoundingClientRect = 화면상 사각형.
-              clientX/Y 는 뷰포트 좌표. -20. 은 원 반지름.
+              clientX/Y 는 뷰포트 좌표. size/2 는 원 반지름.
               Js.Opt.get o f = JS null 이면 f ()
               :> 는 타입을 더 넓은 HTMLElement 로 보는 것 *)
            let parent =
@@ -147,8 +184,8 @@ let spawn_one arena x y vx vy =
            in
            let r = parent##getBoundingClientRect in
            (* Js.to_float : JS Number 를 OCaml float 로. ##. 필드는 number_t 인 경우가 많음 *)
-           x := Js.to_float ev##.clientX -. Js.to_float r##.left -. 20.;
-           y := Js.to_float ev##.clientY -. Js.to_float r##.top -. 20.;
+           x := Js.to_float ev##.clientX -. Js.to_float r##.left -. !size /. 2.;
+           y := Js.to_float ev##.clientY -. Js.to_float r##.top -. !size /. 2.;
            Html.Manip.SetCss.left creet
              (string_of_int (int_of_float !x) ^ "px");
            Html.Manip.SetCss.top creet
@@ -161,11 +198,12 @@ let spawn_one arena x y vx vy =
            dragging := false;
            Html.Manip.Class.remove creet "dragging";
            (* 놓은 순간에만 치료. 걸어 y>=400 에 닿는 경로는 여기로 안 옴 *)
-           if !sick && !y >= 400. then heal ();
+           if !sick && not !berserk && !y >= 400. then heal ();
            Lwt.return ())
         ]
       in
-      follow ()));
+      follow ()
+      end));
   ()
 ]
 
@@ -240,7 +278,7 @@ let () =
               let rec breed () =
                 let%lwt () = Js_of_ocaml_lwt.Lwt_js.sleep 5. in
                 let any_healthy =
-                  List.exists (fun (_, _, sick, _) -> not !sick) !flock
+                  List.exists (fun (_, _, sick, _, _) -> not !sick) !flock
                 in
                 if any_healthy then begin
                   let angle = Random.float (2. *. 3.14159) in
@@ -260,7 +298,7 @@ let () =
                    not (List.exists ...) = 건강이 한 마리도 없음 *)
                 if not !game_over
                    && !flock <> []
-                   && not (List.exists (fun (_, _, sick, _) -> not !sick) !flock)
+                   && not (List.exists (fun (_, _, sick, _, _) -> not !sick) !flock)
                 then begin
                   game_over := true;
                   Html.Manip.Class.add ~%overlay "visible";
